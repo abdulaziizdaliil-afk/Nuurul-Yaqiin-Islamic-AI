@@ -17,24 +17,23 @@ st.caption("الذكاء الاصطناعي للتعليم الإسلامي")
 
 st.write("Baga gara Nuurul-Yaqiin Islamic AI dhuftan!")
 
+
 # ==========================================
 # SESSION STATE
 # ==========================================
 
-if "access_token" not in st.session_state:
-    st.session_state.access_token = None
+defaults = {
+    "access_token": None,
+    "refresh_token": None,
+    "user_id": None,
+    "user_email": None,
+    "last_answer": None
+}
 
-if "refresh_token" not in st.session_state:
-    st.session_state.refresh_token = None
+for key, value in defaults.items():
+    if key not in st.session_state:
+        st.session_state[key] = value
 
-if "user_id" not in st.session_state:
-    st.session_state.user_id = None
-
-if "user_email" not in st.session_state:
-    st.session_state.user_email = None
-
-if "last_answer" not in st.session_state:
-    st.session_state.last_answer = None
 
 # ==========================================
 # SUPABASE CONNECTION
@@ -54,7 +53,10 @@ except Exception:
     st.stop()
 
 
-# Restore authenticated session
+# ==========================================
+# RESTORE LOGIN SESSION
+# ==========================================
+
 if (
     st.session_state.access_token
     and st.session_state.refresh_token
@@ -83,7 +85,7 @@ if (
 
 
 # ==========================================
-# AUTHENTICATION FUNCTIONS
+# SAVE LOGIN SESSION
 # ==========================================
 
 def save_login_session(auth_response):
@@ -111,10 +113,16 @@ if not st.session_state.user_id:
     st.subheader("👨‍🎓 Barattoota / الطلاب")
 
     login_tab, signup_tab = st.tabs(
-        ["Seeni / تسجيل الدخول", "Galmaa'i / إنشاء حساب"]
+        [
+            "Seeni / تسجيل الدخول",
+            "Galmaa'i / إنشاء حساب"
+        ]
     )
 
+    # ======================================
     # LOGIN
+    # ======================================
+
     with login_tab:
 
         with st.form("login_form"):
@@ -144,7 +152,9 @@ if not st.session_state.user_id:
 
                     if save_login_session(result):
 
-                        st.success("Milkaa'inaan seenteetta!")
+                        st.success(
+                            "Milkaa'inaan seenteetta!"
+                        )
                         st.rerun()
 
                     else:
@@ -154,8 +164,8 @@ if not st.session_state.user_id:
 
                 except Exception:
                     st.error(
-                        "Email yookaan password sirrii miti. "
-                        "Maaloo irra deebi'i."
+                        "Seensa irratti rakkoon uumame. "
+                        "Email fi password kee mirkaneessi."
                     )
 
             else:
@@ -163,7 +173,10 @@ if not st.session_state.user_id:
                     "Email fi password kee guuti."
                 )
 
+    # ======================================
     # REGISTRATION
+    # ======================================
+
     with signup_tab:
 
         with st.form("signup_form"):
@@ -189,14 +202,17 @@ if not st.session_state.user_id:
         if signup_button:
 
             if not new_email.strip():
+
                 st.warning("Email kee galchi.")
 
             elif len(new_password) < 6:
+
                 st.warning(
                     "Password kee yoo xiqqaate qubee 6 qabaachuu qaba."
                 )
 
             elif new_password != confirm_password:
+
                 st.warning(
                     "Password lamaanuu wal hin fakkaatan."
                 )
@@ -204,6 +220,7 @@ if not st.session_state.user_id:
             else:
 
                 try:
+
                     result = supabase.auth.sign_up({
                         "email": new_email.strip(),
                         "password": new_password
@@ -217,17 +234,17 @@ if not st.session_state.user_id:
                         st.rerun()
 
                     else:
+
                         st.success(
                             "Account kee uumame. "
-                            "Maaloo email kee mirkaneessi; "
-                            "sana booda seeni."
+                            "Yoo email mirkaneessuun si gaafate, "
+                            "email kee mirkaneessi; sana booda seeni."
                         )
 
-                except Exception:
+                except Exception as e:
+
                     st.error(
-                        "Account uumuu hin dandeenye. "
-                        "Email kanaan account duraan jiraachuu "
-                        "yookaan rakkoon biraa jiraachuu danda'a."
+                        f"Dogoggora galmee: {str(e)}"
                     )
 
     st.info(
@@ -248,10 +265,16 @@ st.sidebar.write(
     f"📧 {st.session_state.user_email}"
 )
 
+
+# ==========================================
+# LOGOUT
+# ==========================================
+
 if st.sidebar.button("Ba'i / Logout"):
 
     try:
         supabase.auth.sign_out()
+
     except Exception:
         pass
 
@@ -424,7 +447,8 @@ if st.button("Deebii argadhu / احصل على الإجابة"):
 
                 st.session_state.last_answer = response.text
 
-                # Save chat history
+                # SAVE CHAT HISTORY
+
                 try:
 
                     supabase.table("chat_history").insert({
@@ -441,15 +465,22 @@ if st.button("Deebii argadhu / احصل على الإجابة"):
                     )
 
             else:
+
                 st.warning(
                     "Deebiin hin argamne. Maaloo irra deebi'i."
                 )
 
         except Exception as e:
-            st.error(f"Rakkoon uumame: {e}")
+
+            st.error(
+                f"Rakkoon uumame: {e}"
+            )
 
     else:
-        st.warning("Maaloo gaaffii kee barreessi.")
+
+        st.warning(
+            "Maaloo gaaffii kee barreessi."
+        )
 
 
 # ==========================================
@@ -460,7 +491,9 @@ if st.session_state.last_answer:
 
     st.subheader("Deebii / الإجابة")
 
-    st.write(st.session_state.last_answer)
+    st.write(
+        st.session_state.last_answer
+    )
 
 
 # ==========================================
@@ -469,9 +502,13 @@ if st.session_state.last_answer:
 
 st.divider()
 
-st.subheader("📚 Seenaa Gaaffii Koo / سجل أسئلتي")
+st.subheader(
+    "📚 Seenaa Gaaffii Koo / سجل أسئلتي"
+)
 
-if st.button("Seenaa koo ilaali / View My History"):
+if st.button(
+    "Seenaa koo ilaali / View My History"
+):
 
     try:
 
@@ -508,7 +545,9 @@ if st.button("Seenaa koo ilaali / View My History"):
                         f"Afaan: {item['language']}"
                     )
 
-                    st.write(item["answer"])
+                    st.write(
+                        item["answer"]
+                    )
 
                     st.caption(
                         f"Yeroo: {item['created_at']}"
@@ -521,12 +560,12 @@ if st.button("Seenaa koo ilaali / View My History"):
             )
 
     except Exception:
+
         st.error(
             "Seenaa kee argachuu hin dandeenye. "
             "Maaloo irra deebi'i."
         )
-except Exception as e:
-    st.error(f"Dogoggora galmee: {str(e)}")
+
 
 # ==========================================
 # FOOTER
