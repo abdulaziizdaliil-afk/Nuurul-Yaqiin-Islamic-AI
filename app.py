@@ -525,7 +525,8 @@ if st.button("Seenaa koo ilaali / View My History"):
             "Seenaa kee argachuu hin dandeenye. "
             "Maaloo irra deebi'i."
         )
-
+except Exception as e:
+    st.error(f"Dogoggora galmee: {str(e)}")
 
 # ==========================================
 # FOOTER
