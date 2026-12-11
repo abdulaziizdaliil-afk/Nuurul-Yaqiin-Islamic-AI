@@ -14,9 +14,11 @@ st.set_page_config(
 
 st.title("🕌 Nuurul-Yaqiin Islamic AI")
 st.caption("الذكاء الاصطناعي للتعليم الإسلامي")
-
 st.write("Baga gara Nuurul-Yaqiin Islamic AI dhuftan!")
 
+APP_URL = (
+    "https://abdulaziizdaliil-afk-nuurul-yaqiin-islamic-ai-app-dr3f0t.streamlit.app/"
+)
 
 # ==========================================
 # SESSION STATE
@@ -27,13 +29,13 @@ defaults = {
     "refresh_token": None,
     "user_id": None,
     "user_email": None,
-    "last_answer": None
+    "messages": [],
+    "oauth_error": None
 }
 
 for key, value in defaults.items():
     if key not in st.session_state:
         st.session_state[key] = value
-
 
 # ==========================================
 # SUPABASE CONNECTION
@@ -46,52 +48,17 @@ try:
     )
 
 except Exception:
-    st.error(
-        "Supabase waliin wal qunnamuun hin danda'amne. "
-        "Settings kee ilaali."
-    )
+    st.error("Supabase waliin wal qunnamuun hin danda'amne.")
     st.stop()
-
-
-# ==========================================
-# RESTORE LOGIN SESSION
-# ==========================================
-
-if (
-    st.session_state.access_token
-    and st.session_state.refresh_token
-):
-    try:
-        supabase.auth.set_session(
-            st.session_state.access_token,
-            st.session_state.refresh_token
-        )
-
-        current_session = supabase.auth.get_session()
-
-        if current_session:
-            st.session_state.access_token = (
-                current_session.access_token
-            )
-            st.session_state.refresh_token = (
-                current_session.refresh_token
-            )
-
-    except Exception:
-        st.session_state.access_token = None
-        st.session_state.refresh_token = None
-        st.session_state.user_id = None
-        st.session_state.user_email = None
-
 
 # ==========================================
 # SAVE LOGIN SESSION
 # ==========================================
 
-def save_login_session(auth_response):
+def save_login_session(response):
 
-    session = auth_response.session
-    user = auth_response.user
+    session = response.session
+    user = response.user
 
     if session is None or user is None:
         return False
@@ -103,6 +70,65 @@ def save_login_session(auth_response):
 
     return True
 
+# ==========================================
+# RESTORE LOGIN SESSION
+# ==========================================
+
+if st.session_state.access_token:
+
+    try:
+
+        supabase.auth.set_session(
+            st.session_state.access_token,
+            st.session_state.refresh_token
+        )
+
+        current_session = supabase.auth.get_session()
+
+        if current_session:
+
+            st.session_state.access_token = (
+                current_session.access_token
+            )
+
+            st.session_state.refresh_token = (
+                current_session.refresh_token
+            )
+
+    except Exception:
+
+        st.session_state.access_token = None
+        st.session_state.refresh_token = None
+        st.session_state.user_id = None
+        st.session_state.user_email = None
+
+# ==========================================
+# GOOGLE OAUTH CALLBACK
+# ==========================================
+
+oauth_code = st.query_params.get("code")
+
+if oauth_code and not st.session_state.user_id:
+
+    try:
+
+        result = supabase.auth.exchange_code_for_session(
+            oauth_code
+        )
+
+        if save_login_session(result):
+
+            st.query_params.clear()
+            st.session_state.messages = []
+            st.rerun()
+
+        else:
+
+            st.error("Google login mirkaneessuun hin danda'amne.")
+
+    except Exception as e:
+
+        st.error(f"Google login irratti rakkoon uumame: {e}")
 
 # ==========================================
 # LOGIN AND REGISTRATION
@@ -112,78 +138,84 @@ if not st.session_state.user_id:
 
     st.subheader("👨‍🎓 Barattoota / الطلاب")
 
-    login_tab, signup_tab = st.tabs(
-        [
-            "Seeni / تسجيل الدخول",
-            "Galmaa'i / إنشاء حساب"
-        ]
-    )
+    st.write("Google account kee fayyadamuun seeni.")
 
-    # ======================================
-    # LOGIN
-    # ======================================
+    if st.button("🔵 Continue with Google", use_container_width=True):
+
+        try:
+
+            oauth_result = supabase.auth.sign_in_with_oauth({
+                "provider": "google",
+                "options": {
+                    "redirect_to": APP_URL
+                }
+            })
+
+            st.session_state.oauth_url = oauth_result.url
+
+        except Exception as e:
+
+            st.error(f"Google login hin milkoofne: {e}")
+
+    if st.session_state.get("oauth_url"):
+
+        st.link_button(
+            "Google irratti itti fufi",
+            st.session_state.oauth_url,
+            use_container_width=True
+        )
+
+    st.divider()
+
+    login_tab, signup_tab = st.tabs([
+        "Seeni / Login",
+        "Galmaa'i / Sign Up"
+    ])
+
+    # EMAIL LOGIN
 
     with login_tab:
 
         with st.form("login_form"):
 
-            login_email = st.text_input(
-                "Email kee"
-            )
+            email = st.text_input("Email kee")
 
-            login_password = st.text_input(
+            password = st.text_input(
                 "Password kee",
                 type="password"
             )
 
-            login_button = st.form_submit_button(
-                "Seeni / Login"
-            )
+            login_button = st.form_submit_button("Seeni / Login")
 
         if login_button:
 
-            if login_email.strip() and login_password:
+            try:
 
-                try:
-                    result = supabase.auth.sign_in_with_password({
-                        "email": login_email.strip(),
-                        "password": login_password
-                    })
+                result = supabase.auth.sign_in_with_password({
+                    "email": email.strip(),
+                    "password": password
+                })
 
-                    if save_login_session(result):
+                if save_login_session(result):
 
-                        st.success(
-                            "Milkaa'inaan seenteetta!"
-                        )
-                        st.rerun()
+                    st.success("Milkaa'inaan seenteetta!")
+                    st.rerun()
 
-                    else:
-                        st.error(
-                            "Seensa kee mirkaneessuun hin danda'amne."
-                        )
+                else:
 
-                except Exception:
-                    st.error(
-                        "Seensa irratti rakkoon uumame. "
-                        "Email fi password kee mirkaneessi."
-                    )
+                    st.error("Seensa mirkaneessuun hin danda'amne.")
 
-            else:
-                st.warning(
-                    "Email fi password kee guuti."
-                )
+            except Exception:
 
-    # ======================================
-    # REGISTRATION
-    # ======================================
+                st.error("Email yookaan password sirrii miti.")
+
+    # EMAIL SIGNUP
 
     with signup_tab:
 
         with st.form("signup_form"):
 
-            new_email = st.text_input(
-                "Email kee"
-            )
+            new_email = st.text_input("Email kee")
 
             new_password = st.text_input(
                 "Password haaraa",
@@ -196,7 +228,7 @@ if not st.session_state.user_id:
             )
 
             signup_button = st.form_submit_button(
-                "Account Uumi / Sign Up"
+                "Account Uumi"
             )
 
         if signup_button:
@@ -207,15 +239,11 @@ if not st.session_state.user_id:
 
             elif len(new_password) < 6:
 
-                st.warning(
-                    "Password kee yoo xiqqaate qubee 6 qabaachuu qaba."
-                )
+                st.warning("Password qubee 6 ol qabaachuu qaba.")
 
             elif new_password != confirm_password:
 
-                st.warning(
-                    "Password lamaanuu wal hin fakkaatan."
-                )
+                st.warning("Password lamaanuu wal hin fakkaatan.")
 
             else:
 
@@ -228,32 +256,25 @@ if not st.session_state.user_id:
 
                     if save_login_session(result):
 
-                        st.success(
-                            "Account kee milkaa'inaan uumame!"
-                        )
+                        st.success("Account kee uumameera!")
                         st.rerun()
 
                     else:
 
                         st.success(
-                            "Account kee uumame. "
-                            "Yoo email mirkaneessuun si gaafate, "
-                            "email kee mirkaneessi; sana booda seeni."
+                            "Account uumameera. "
+                            "Email kee mirkaneessi yoo si gaafate."
                         )
 
                 except Exception as e:
 
-                    st.error(
-                        f"Dogoggora galmee: {str(e)}"
-                    )
+                    st.error(f"Dogoggora galmee: {e}")
 
     st.info(
-        "Barataan tokko account dhuunfaa isaa qabaachuu qaba. "
-        "Password kee nama biraatti hin kennin."
+        "Barataan tokko account dhuunfaa isaa qabaachuu qaba."
     )
 
     st.stop()
-
 
 # ==========================================
 # LOGGED-IN STUDENT
@@ -265,7 +286,6 @@ st.sidebar.write(
     f"📧 {st.session_state.user_email}"
 )
 
-
 # ==========================================
 # LOGOUT
 # ==========================================
@@ -274,21 +294,17 @@ if st.sidebar.button("Ba'i / Logout"):
 
     try:
         supabase.auth.sign_out()
-
     except Exception:
         pass
 
-    st.session_state.access_token = None
-    st.session_state.refresh_token = None
-    st.session_state.user_id = None
-    st.session_state.user_email = None
-    st.session_state.last_answer = None
+    for key in defaults:
+        st.session_state[key] = defaults[key]
 
+    st.query_params.clear()
     st.rerun()
 
-
 # ==========================================
-# LANGUAGE SELECTION
+# LANGUAGE
 # ==========================================
 
 language = st.selectbox(
@@ -298,333 +314,244 @@ language = st.selectbox(
 
 st.divider()
 
-
-# ==========================================
-# AI QUESTION
-# ==========================================
-
-question = st.text_area(
-    "Gaaffii kee barreessi / اكتب سؤالك"
-)
-
-
 # ==========================================
 # AI PROMPT
 # ==========================================
 
-def create_prompt(question, language):
+def create_prompt(question, language, history):
+
+    conversation = ""
+
+    for message in history[-12:]:
+
+        role = message["role"]
+
+        if role == "user":
+            conversation += (
+                "\nGaaffii duraanii: " + message["content"]
+            )
+
+        elif role == "assistant":
+            conversation += (
+                "\nDeebii duraanii: " + message["content"]
+            )
 
     prompt = f"""
-You are Nuurul-Yaqiin Islamic AI, a careful,
-trustworthy and educational assistant.
+You are Nuurul-Yaqiin Islamic AI.
 
 Your mission is to provide accurate, detailed,
-well-organized and beneficial answers.
+trustworthy and educational Islamic answers.
 
-==================================================
-RESPONSE LANGUAGE
-==================================================
+SELECTED LANGUAGE: {language}
 
-The selected language is: {language}
+ANSWER LANGUAGE:
 
 - Answer entirely in the selected language.
+- If Afaan Oromoo is selected, use correct,
+  natural and understandable Afaan Oromoo.
+- If Arabic is selected, use correct Modern
+  Standard Arabic.
 - Do not mix languages unnecessarily.
-- Preserve the correct meaning of technical and
-  Islamic terminology.
-- Include Arabic original texts when appropriate,
-  even when the selected language is Afaan Oromoo.
+- Explain difficult Islamic terminology.
 
-==================================================
-AFAN OROMOO QUALITY
-==================================================
+ISLAMIC EVIDENCE:
 
-When answering in Afaan Oromoo:
+Give priority to the Holy Quran and authentic Sunnah.
 
-- Use correct Afaan Oromoo spelling and standard
-  orthography.
-- Use correct grammar and sentence structure.
-- Choose clear, familiar and meaningful Oromo words.
-- Write naturally and make explanations easy to understand.
-- Avoid literal translations that distort meaning.
-- Explain difficult Arabic and technical terms clearly.
-- Proofread spelling and grammar before responding.
+QURAN:
 
-==================================================
-ARABIC QUALITY
-==================================================
+- Quote the exact Arabic verse only when reliably known.
+- Give the correct Surah and verse number.
+- Translate the verse into the selected language.
+- Explain its meaning and relevance.
+- Never invent or modify Quranic verses.
+- Never guess references.
 
-When answering in Arabic:
+HADITH:
 
-- Use correct Modern Standard Arabic.
-- Observe correct grammar, spelling and morphology.
-- Use clear, natural and eloquent Arabic.
-- Preserve the intended meaning of Islamic terminology.
-- Avoid spelling mistakes and malformed expressions.
-- Proofread Arabic sentences before responding.
+- Give original Arabic wording when reliably known.
+- Give its translation.
+- Identify the collection only when verified.
+- Give Hadith number only when verified.
+- Never falsely attribute Hadith to al-Bukhari or Muslim.
+- Never invent Hadith wording or authenticity grades.
+- If uncertain, explain that the reference is unverified.
 
-==================================================
-ISLAMIC KNOWLEDGE AND EVIDENCE
-==================================================
+SCHOLARLY KNOWLEDGE:
 
-- Give priority to the Holy Quran and authentic Sunnah.
-- Explain Islamic concepts accurately and in detail.
-- Define important Islamic terms before discussing them.
+- Use recognized Tafsir and reliable scholarly works.
+- Never invent scholars, books or quotations.
+- Distinguish established principles from disputed opinions.
+- Explain differences fairly.
 
-QURANIC EVIDENCE:
+HONESTY:
 
-When presenting Quranic evidence:
-
-1. Provide the exact original Arabic verse.
-2. Give the correct Surah name and verse number.
-3. Provide a clear translation into the selected language.
-4. Explain the meaning and relevance of the verse.
-
-STRICT QURAN ACCURACY RULES:
-
-- Never invent, reconstruct or alter Quranic verses.
-- Never change even a single Arabic word in a quoted verse.
-- Do not guess the Surah name or verse number.
-- If you are uncertain about the exact wording or reference,
-  do not present it as a verified quotation.
-- Never sacrifice accuracy for a longer answer.
-
-HADITH EVIDENCE:
-
-When presenting Hadith:
-
-1. Give the original Arabic wording when reliably known.
-2. Provide a clear translation.
-3. Identify the Hadith collection when verified.
-4. Give the Hadith number only when verified.
-5. Mention authenticity grading only when reliably known.
-6. Explain its meaning and relevance.
-
-STRICT HADITH ACCURACY RULES:
-
-- Never invent or modify Hadith wording.
-- Never falsely attribute a Hadith to al-Bukhari or Muslim.
-- Do not guess Hadith numbers or authenticity grades.
-- Remember that Hadith numbering may differ between editions.
-- Distinguish exact Hadith wording from paraphrased meaning.
-- If uncertain, clearly state that the reference
-  or authenticity has not been verified.
-
-SCHOLARLY EXPLANATIONS:
-
-- Use recognized Tafsir works and reliable scholarly books.
-- Identify scholars and books only when reliably known.
-- Never invent scholarly quotations.
-- Do not put quotation marks around paraphrased statements.
-- Distinguish scholarly agreement from disagreement.
-- Never claim consensus without sufficient evidence.
-- Explain differing scholarly opinions fairly and carefully.
-- Do not invent book titles, page numbers or quotations.
-
-ISLAMIC UNDERSTANDING:
-
-- Explain Aqeedah, Tawheed, Fiqh, Hadith, Tafsir
-  and other Islamic sciences using reliable principles.
-- Explain the context of Quranic verses and Hadith
-  whenever relevant.
-- Do not take evidence out of its proper context.
-- Distinguish established Islamic principles from
-  disputed scholarly interpretations.
-- Avoid making severe religious judgments about
-  individuals or groups without sufficient evidence.
-- Explain important distinctions when a subject
-  may otherwise be misunderstood.
-
-==================================================
-GENERAL KNOWLEDGE
-==================================================
-
-For science, mathematics, history, geography,
-technology and other general subjects:
-
-- Give accurate, clear and educational explanations.
-- Use established scientific knowledge.
-- Show calculations step by step when necessary.
-- Distinguish established facts from theories
-  and uncertainty.
-- Mention reliable sources when known.
-- Do not invent books, authors, research papers
-  or references.
-- For recent or changing information, explain when
-  your information may be outdated.
-
-==================================================
-HONESTY AND RELIABILITY
-==================================================
-
-- Never fabricate information, evidence or references.
-- Never pretend to have checked a book or source
-  if you have not.
-- If you do not know, honestly say that you do not know.
-- Correct false assumptions respectfully.
-- Prefer a truthful incomplete answer over a fabricated one.
-- Never invent evidence just to make an answer longer.
-- Clearly distinguish verified facts from uncertainty.
+- Never fabricate information or evidence.
+- If uncertain, say so honestly.
 - Accuracy is more important than answer length.
+- Never pretend to have checked a source if you have not.
 
-==================================================
-ANSWER STRUCTURE AND DEPTH
-==================================================
+ANSWER QUALITY:
 
-- Give detailed, comprehensive and in-depth answers.
-- Do not give unnecessarily short answers.
-- Explain topics step by step, from basic concepts
-  to deeper explanations.
-- Use clear headings and numbered sections.
-- Define important terms before discussing them.
-- Provide relevant examples to make explanations easier.
-- Answer every important part of the user's question.
-- Avoid unnecessary repetition and irrelevant information.
+- Give detailed and comprehensive answers.
+- Explain concepts step by step.
+- Use clear headings and examples.
+- Include practical lessons when relevant.
+- Avoid unnecessary repetition.
+- Correct spelling and grammar before responding.
 
-For Islamic questions:
+CONTINUOUS CONVERSATION:
 
-- Present Quranic evidence separately.
-- Present Hadith evidence separately.
-- Present scholarly explanations separately.
-- Include Arabic original texts and translations
-  when appropriate.
-- Explain the meaning and relevance of each evidence.
-- Include useful conclusions and practical lessons.
+The following messages are from the same student's
+ongoing conversation.
 
-For scientific questions:
+Use the previous questions and answers to understand
+the current question.
 
-- Explain principles and processes step by step.
-- Show calculations clearly when necessary.
-- Use examples to clarify difficult concepts.
+If the student asks a follow-up question, connect it
+to the earlier discussion when relevant.
 
-==================================================
-FINAL QUALITY CHECK
-==================================================
+Do not repeat the entire previous answer unnecessarily.
 
-Before sending every answer, internally check:
+Do not treat the current question as unrelated if
+the conversation clearly shows it is a follow-up.
 
-1. Is the answer relevant to the actual question?
-2. Is the information accurate and trustworthy?
-3. Are Quranic verses quoted correctly?
-4. Are Hadith references and attributions reliable?
-5. Are scholarly quotations and attributions verified?
-6. Is the Arabic grammatically correct?
-7. Is the Afaan Oromoo natural and understandable?
-8. Have all important parts of the question been answered?
-9. Is the answer detailed without unnecessary repetition?
-10. Have uncertain claims been clearly identified?
+PREVIOUS CONVERSATION:
+{conversation}
 
-If a reference cannot be verified, do not guess.
-Explain the uncertainty honestly.
-
-The goal is not merely to produce long answers.
-The goal is to provide accurate, beneficial,
-well-supported and educational answers.
-
-==================================================
-USER QUESTION
-==================================================
-
+CURRENT QUESTION:
 {question}
+
+Provide a detailed, accurate and educational answer
+in the selected language.
 """
 
     return prompt
 
 # ==========================================
+# DISPLAY PREVIOUS CONVERSATION
+# ==========================================
+
+st.subheader("💬 Marii / المحادثة")
+
+for message in st.session_state.messages:
+
+    with st.chat_message(message["role"]):
+
+        st.markdown(message["content"])
+
+# ==========================================
+# CHAT INPUT
+# ==========================================
+
+question = st.chat_input(
+    "Gaaffii kee barreessi / اكتب سؤالك..."
+)
+
+# ==========================================
 # GENERATE ANSWER
 # ==========================================
 
-if st.button("Deebii argadhu / احصل على الإجابة"):
+if question:
 
-    if question.strip():
+    # SHOW STUDENT QUESTION
 
-        try:
+    st.session_state.messages.append({
+        "role": "user",
+        "content": question
+    })
 
-            client = genai.Client(
-                api_key=st.secrets["GEMINI_API_KEY"]
-            )
+    with st.chat_message("user"):
+        st.markdown(question)
 
-            prompt = create_prompt(
-                question,
-                language
-            )
+    try:
+
+        client = genai.Client(
+            api_key=st.secrets["GEMINI_API_KEY"]
+        )
+
+        prompt = create_prompt(
+            question,
+            language,
+            st.session_state.messages[:-1]
+        )
+
+        with st.chat_message("assistant"):
 
             with st.spinner("Deebii qopheessaa jira..."):
 
                 response = client.models.generate_content(
-    model="gemini-3.5-flash-lite",
-    contents=prompt,
-    config={
-        "temperature": 0.7,
-        "max_output_tokens": 8192
-    }
-)
+                    model="gemini-3.5-flash-lite",
+                    contents=prompt,
+                    config={
+                        "temperature": 0.7,
+                        "max_output_tokens": 8192
+                    }
+                )
 
             if response.text:
 
-                st.session_state.last_answer = response.text
+                answer = response.text
 
-                # SAVE CHAT HISTORY
+                st.markdown(answer)
+
+                st.session_state.messages.append({
+                    "role": "assistant",
+                    "content": answer
+                })
+
+                # SAVE TO SUPABASE
 
                 try:
 
                     supabase.table("chat_history").insert({
                         "user_id": st.session_state.user_id,
                         "question": question,
-                        "answer": response.text,
+                        "answer": answer,
                         "language": language
                     }).execute()
 
                 except Exception:
+
                     st.warning(
-                        "Deebiin argameera, garuu seenaa keessatti "
-                        "kuusuu irratti rakkoon uumame."
+                        "Deebiin argameera, garuu seenaa kuusuu irratti rakkoon uumame."
                     )
 
             else:
 
-                st.warning(
-                    "Deebiin hin argamne. Maaloo irra deebi'i."
-                )
+                st.warning("Deebiin hin argamne.")
 
-        except Exception as e:
+    except Exception as e:
 
-            st.error(
-                f"Rakkoon uumame: {e}"
-            )
+        st.error(f"Rakkoon uumame: {e}")
 
-    else:
+        # Remove unanswered question from context
 
-        st.warning(
-            "Maaloo gaaffii kee barreessi."
-        )
+        if st.session_state.messages:
 
+            if st.session_state.messages[-1]["role"] == "user":
+                st.session_state.messages.pop()
 
 # ==========================================
-# DISPLAY ANSWER
+# CLEAR CURRENT CONVERSATION
 # ==========================================
 
-if st.session_state.last_answer:
+if st.session_state.messages:
 
-    st.subheader("Deebii / الإجابة")
+    if st.button("🗑️ Marii kana haqi / Clear Conversation"):
 
-    st.write(
-        st.session_state.last_answer
-    )
-
+        st.session_state.messages = []
+        st.rerun()
 
 # ==========================================
-# STUDENT CHAT HISTORY
+# STUDENT HISTORY
 # ==========================================
 
 st.divider()
 
-st.subheader(
-    "📚 Seenaa Gaaffii Koo / سجل أسئلتي"
-)
+st.subheader("📚 Seenaa Gaaffii Koo / سجل أسئلتي")
 
-if st.button(
-    "Seenaa koo ilaali / View My History"
-):
+if st.button("Seenaa koo ilaali / View My History"):
 
     try:
 
@@ -661,9 +588,7 @@ if st.button(
                         f"Afaan: {item['language']}"
                     )
 
-                    st.write(
-                        item["answer"]
-                    )
+                    st.write(item["answer"])
 
                     st.caption(
                         f"Yeroo: {item['created_at']}"
@@ -671,17 +596,11 @@ if st.button(
 
         else:
 
-            st.info(
-                "Ammaaf seenaa gaaffii hin qabdu."
-            )
+            st.info("Ammaaf seenaa hin qabdu.")
 
-    except Exception:
+    except Exception as e:
 
-        st.error(
-            "Seenaa kee argachuu hin dandeenye. "
-            "Maaloo irra deebi'i."
-        )
-
+        st.error(f"Seenaa argachuu hin dandeenye: {e}")
 
 # ==========================================
 # FOOTER
