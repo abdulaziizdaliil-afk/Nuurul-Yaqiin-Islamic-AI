@@ -439,9 +439,13 @@ if st.button("Deebii argadhu / احصل على الإجابة"):
             with st.spinner("Deebii qopheessaa jira..."):
 
                 response = client.models.generate_content(
-                    model="gemini-3.5-flash-lite",
-                    contents=prompt
-                )
+    model="gemini-3.5-flash-lite",
+    contents=prompt,
+    config={
+        "temperature": 0.7,
+        "max_output_tokens": 8192
+    }
+)
 
             if response.text:
 
