@@ -112,9 +112,9 @@ if oauth_code and not st.session_state.user_id:
 
     try:
 
-        result = supabase.auth.exchange_code_for_session(
-            oauth_code
-        )
+        result = supabase.auth.exchange_code_for_session({
+    "auth_code": oauth_code
+})
 
         if save_login_session(result):
 
