@@ -42,13 +42,17 @@ for key, value in defaults.items():
 # ==========================================
 
 try:
-    supabase = create_client(
-        st.secrets["SUPABASE_URL"],
-        st.secrets["SUPABASE_KEY"]
-    )
+    if "supabase_client" not in st.session_state:
 
-except Exception:
-    st.error("Supabase waliin wal qunnamuun hin danda'amne.")
+        st.session_state.supabase_client = create_client(
+            st.secrets["SUPABASE_URL"],
+            st.secrets["SUPABASE_KEY"]
+        )
+
+    supabase = st.session_state.supabase_client
+
+except Exception as e:
+    st.error(f"Supabase waliin wal qunnamuun hin danda'amne: {e}")
     st.stop()
 
 # ==========================================
